@@ -21,3 +21,7 @@ skip_config_files = [
 # The Kubernetes auth role the mTLS test server's operator signs in with. It exists on this Vault, so a plan without this line would
 # delete it and the server could not renew its certificate.
 create_mtls_server_kubernetes_role = true
+
+# JFrog Cloud cannot reach vault.internal.*, and it fetches the signing keys from the issuer named in the token. vault.darkedges.com serves only
+# the discovery document and keys (cloudflare-ssl, vault_public.tf). Verifiers must expect this issuer: the mTLS test server's JWT_ISSUER.
+oidc_issuer_url = "https://vault.darkedges.com"
