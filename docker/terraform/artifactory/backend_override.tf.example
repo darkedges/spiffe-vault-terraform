@@ -1,0 +1,10 @@
+# State in the shared S3 bucket, like every other module. Copy to backend_override.tf (git-ignored; this repository is public) and fill in.
+terraform {
+  backend "s3" {
+    bucket       = "REPLACE_WITH_STATE_BUCKET"
+    key          = "spiffe-vault-terraform/artifactory/terraform.tfstate"
+    region       = "REPLACE_WITH_BUCKET_REGION"
+    encrypt      = true
+    use_lockfile = true
+  }
+}

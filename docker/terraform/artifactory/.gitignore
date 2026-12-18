@@ -1,0 +1,5 @@
+.terraform/
+*.tfstate*
+*.plan
+backend_override.tf
+*.auto.tfvars
