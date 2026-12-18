@@ -5,7 +5,6 @@ maxttl: 0
 contact: nirving@darkedges.com
 policies:
   - pki-self-renewal
-  - super-user
   - ad-consumer
   - server-pki
   - client-pki

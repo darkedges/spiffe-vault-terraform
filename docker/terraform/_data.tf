@@ -55,6 +55,12 @@ locals {
     k => v if try(v.authentication.pki, null) != null && v.authentication.pki != ""
   }
 
+  github_identities_map = {
+    for filename, config in local.configs_by_type.identities :
+    config.identity.name => config
+    if startswith(filename, "github_")
+  }
+
   application_identities_map = {
     for filename, config in local.configs_by_type.identities :
     config.identity.name => config

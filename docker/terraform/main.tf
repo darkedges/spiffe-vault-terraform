@@ -119,3 +119,10 @@ resource "vault_pki_secret_backend_config_urls" "config_urls_int" {
 #   token_max_ttl  = 3600 * 24 * 7 #7 days
 #   token_policies = [""]
 # }
+# Both intermediates share one key, so a verifier cannot tell them apart by key. Say which one is the default, so the public
+# chain endpoints and the issuing role agree on which CA signs.
+resource "vault_pki_secret_backend_config_issuers" "intermediate" {
+  backend                       = vault_mount.pki_intermediate.path
+  default                       = vault_pki_secret_backend_issuer.default.issuer_id
+  default_follows_latest_issuer = false
+}
