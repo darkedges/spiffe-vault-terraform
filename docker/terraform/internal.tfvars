@@ -17,3 +17,7 @@ skip_config_files = [
   "pki-auth-roles/chatbot.yaml",
   "applications/app-chatbot.yaml",
 ]
+
+# The Kubernetes auth role the mTLS test server's operator signs in with. It exists on this Vault, so a plan without this line would
+# delete it and the server could not renew its certificate.
+create_mtls_server_kubernetes_role = true
