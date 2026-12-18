@@ -1,6 +1,6 @@
 resource "vault_auth_backend" "cert" {
   type = "cert"
-  path = "cert"
+  path = var.cert_mount_path
   tune {
     listing_visibility = "unauth"
   }
@@ -9,7 +9,7 @@ resource "vault_auth_backend" "cert" {
 resource "vault_cert_auth_backend_role" "authrole" {
   for_each       = local.pki_auth_roles_map
   certificate    = vault_pki_secret_backend_root_sign_intermediate.intermediate.certificate
-  backend        = each.value.backend
+  backend        = vault_auth_backend.cert.path
   name           = each.value.name
   token_ttl      = each.value.ttl
   token_max_ttl  = each.value.maxttl

@@ -103,3 +103,21 @@ variable "create_application_kv" {
   type        = bool
   default     = false
 }
+
+variable "approle_mount_path" {
+  description = "Where the AppRole auth method for application identities is mounted. On a shared Vault use a path of its own, not the existing approle/."
+  type        = string
+  default     = "approle"
+}
+
+variable "cert_mount_path" {
+  description = "Where the certificate auth method is mounted."
+  type        = string
+  default     = "cert"
+}
+
+variable "skip_config_files" {
+  description = "YAML files under applications/, identities/, identity_groups/, pki-auth-roles/ and pkiroles/ to leave out, for example the demo identities on a shared Vault."
+  type        = list(string)
+  default     = []
+}

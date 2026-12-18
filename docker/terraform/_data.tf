@@ -1,7 +1,8 @@
 data "local_file" "config_files" {
   for_each = toset([
     for f in fileset(path.module, "{applications,identities,identity_groups,pki-auth-roles,pkiroles}/*.yaml") : f
-    if f != "applications/example.yaml" &&
+    if !contains(var.skip_config_files, f) &&
+    f != "applications/example.yaml" &&
     f != "identities/example.yaml" &&
     f != "identity_groups/example.yaml" &&
     f != "pki-auth-roles/example.yaml" &&

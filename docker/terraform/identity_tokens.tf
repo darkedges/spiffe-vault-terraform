@@ -93,7 +93,7 @@ resource "vault_policy" "human-identity-token-policies" {
 resource "vault_identity_oidc_provider" "default" {
   name          = "default"
   https_enabled = true
-  issuer_host   = "nginx:443"
+  issuer_host   = replace(replace(var.vault_url, "https://", ""), "http://", "")
   allowed_client_ids = [
     vault_identity_oidc_role.application_identity.client_id,
     vault_identity_oidc_role.human_identity.client_id,
