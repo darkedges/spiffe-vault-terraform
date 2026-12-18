@@ -121,3 +121,40 @@ variable "skip_config_files" {
   type        = list(string)
   default     = []
 }
+
+# The mTLS test application (hashicorp-vault-mtls-spiffe-go-app) running in Kubernetes. Its server certificate is a SPIFFE SVID.
+variable "mtls_server_namespace" {
+  description = "Kubernetes namespace the mTLS test server runs in. Part of its SPIFFE ID and its DNS names."
+  type        = string
+  default     = "sandbox"
+}
+
+variable "mtls_server_service_account" {
+  description = "Service account the mTLS test server runs as. Part of its SPIFFE ID, and the only account allowed to ask Vault for its certificate."
+  type        = string
+  default     = "webapp-sa"
+}
+
+variable "mtls_server_service" {
+  description = "Name of the Kubernetes Service in front of the mTLS test server. Its DNS names go in the certificate."
+  type        = string
+  default     = "vault-mtls-server"
+}
+
+variable "mtls_server_ttl" {
+  description = "Default lifetime of the server certificate, in seconds (the operator renews it before it ends)."
+  type        = number
+  default     = 3600
+}
+
+variable "create_mtls_server_kubernetes_role" {
+  description = "Create the Kubernetes auth role the server's service account signs in with. Needs the Kubernetes auth method to exist and trust this cluster; leave off until it does."
+  type        = bool
+  default     = false
+}
+
+variable "kubernetes_auth_path" {
+  description = "Where the Kubernetes auth method is mounted."
+  type        = string
+  default     = "kubernetes"
+}
