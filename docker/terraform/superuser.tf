@@ -1,4 +1,5 @@
 resource "vault_token" "superuser" {
+  count        = var.create_superuser_token ? 1 : 0
   policies     = ["super-user"]
   display_name = "superuser"
   renewable    = true
@@ -21,6 +22,7 @@ resource "time_static" "rotate" {
 }
 
 resource "vault_policy" "super-user" {
+  count  = var.create_superuser_token ? 1 : 0
   name   = "super-user"
   policy = <<EOF
 # List existing policies

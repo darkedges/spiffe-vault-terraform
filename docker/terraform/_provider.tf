@@ -8,6 +8,7 @@ terraform {
   }
 }
 
+# address, token and skip_tls_verify come from VAULT_ADDR, VAULT_TOKEN and VAULT_SKIP_VERIFY unless a variable is set.
 provider "vault" {
   address         = var.vault_address
   token           = var.vault_token
