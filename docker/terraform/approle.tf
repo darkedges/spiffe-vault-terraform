@@ -12,7 +12,7 @@ resource "vault_approle_auth_backend_role" "applications" {
 resource "vault_generic_endpoint" "approle_entity_inherit" {
   for_each             = local.application_identities_map
   depends_on           = [vault_approle_auth_backend_role.applications]
-  path                 = "auth/approle/role/${each.key}"
+  path                 = "auth/${vault_auth_backend.approle.path}/role/${each.key}"
   ignore_absent_fields = true
   data_json = jsonencode({
     entity_alias_sole_inherit = true

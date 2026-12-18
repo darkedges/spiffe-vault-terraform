@@ -90,10 +90,11 @@ resource "vault_policy" "human-identity-token-policies" {
  EOF
 }
 
+# Not named "default": Vault creates a provider of that name itself, and a shared Vault may already use it.
 resource "vault_identity_oidc_provider" "default" {
-  name          = "default"
+  name          = "spiffe"
   https_enabled = true
-  issuer_host   = "nginx:443"
+  issuer_host   = replace(replace(var.vault_url, "https://", ""), "http://", "")
   allowed_client_ids = [
     vault_identity_oidc_role.application_identity.client_id,
     vault_identity_oidc_role.human_identity.client_id,

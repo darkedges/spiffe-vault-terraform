@@ -1,5 +1,6 @@
 resource "vault_auth_backend" "approle" {
   type = "approle"
+  path = var.approle_mount_path
 }
 
 resource "vault_mount" "pki_root" {

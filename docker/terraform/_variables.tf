@@ -1,20 +1,20 @@
 variable "vault_address" {
-  description = "The Vault server address"
+  description = "The Vault server address. Leave unset to use the VAULT_ADDR environment variable."
   type        = string
-  default     = "https://vault:8200"
+  default     = null
 }
 
 variable "vault_token" {
-  description = "The Vault root token"
+  description = "A Vault token. Leave unset to use the VAULT_TOKEN environment variable, which is how a real Vault is applied: a token never belongs in a file."
   type        = string
-  default     = "myroot"
+  default     = null
   sensitive   = true
 }
 
 variable "skip_tls_verify" {
-  description = "Skip TLS verification (for dev only)"
+  description = "Skip TLS verification (the dev container only: it sets VAULT_SKIP_VERIFY). Off by default."
   type        = bool
-  default     = true
+  default     = false
 }
 
 variable "auth_methods_config" {
@@ -42,7 +42,7 @@ variable "secrets_engines_config" {
 variable "vault_url" {
   description = "The URL of the Vault server"
   type        = string
-  default     = "https://vault.darkedges.au"
+  default     = "https://vault.internal.darkedges.com"
 }
 
 variable "environment" {
@@ -83,11 +83,41 @@ variable "github_actions_issuer" {
 variable "github_actions_audience" {
   description = "The audience a workflow must ask for when it requests its OIDC token. Vault refuses a token minted for another audience."
   type        = string
-  default     = "https://vault.darkedges.au"
+  default     = "https://vault.internal.darkedges.com"
 }
 
 variable "github_token_audience" {
   description = "Audience of the SPIFFE token a GitHub identity receives: the service that will verify it (the mTLS test application)."
   type        = string
   default     = "spiffe://darkedges.au/mtls-test-app"
+}
+
+variable "create_superuser_token" {
+  description = "Create the super-user policy and a 768-hour token with it. For the local dev Vault only: on a shared Vault leave it off."
+  type        = bool
+  default     = false
+}
+
+variable "create_application_kv" {
+  description = "Create the per-application KV paths and AppRoles of the ausmartway/kv-for-application module. Not needed for SPIFFE; on a shared Vault leave it off."
+  type        = bool
+  default     = false
+}
+
+variable "approle_mount_path" {
+  description = "Where the AppRole auth method for application identities is mounted. On a shared Vault use a path of its own, not the existing approle/."
+  type        = string
+  default     = "approle"
+}
+
+variable "cert_mount_path" {
+  description = "Where the certificate auth method is mounted."
+  type        = string
+  default     = "cert"
+}
+
+variable "skip_config_files" {
+  description = "YAML files under applications/, identities/, identity_groups/, pki-auth-roles/ and pkiroles/ to leave out, for example the demo identities on a shared Vault."
+  type        = list(string)
+  default     = []
 }

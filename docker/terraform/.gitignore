@@ -5,3 +5,5 @@ terraform.tfstate.backup
 *.tfvars.local
 .env
 .env.local
+*.tfstate*
+*.plan
