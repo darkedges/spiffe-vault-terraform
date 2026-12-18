@@ -158,3 +158,9 @@ variable "kubernetes_auth_path" {
   type        = string
   default     = "kubernetes"
 }
+
+variable "artifactory_token_audience" {
+  description = "Audience of the token a GitHub identity trades to Artifactory: the audience set on Artifactory's OIDC provider. Not a secret."
+  type        = string
+  default     = "https://artifactory.internal.darkedges.com"
+}
