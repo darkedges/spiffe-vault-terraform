@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   call:
-    runs-on: [self-hosted, internal]
+    runs-on: darkedgesau-runners # the organisation's runner scale set, which can reach Vault
     env:
       VAULT_ADDR: https://vault.internal.darkedges.com
       VAULT_AUDIENCE: https://vault.darkedges.au # = github_actions_audience in Terraform

@@ -24,7 +24,7 @@ A repository gets its own identity, `identities/github_<name>.yaml`, with the SP
 ```yaml
 identity:
   name: "mtls-test"
-  owner: "darkedges"
+  owner: "DarkEdgesAU"
   repo: "hashicorp-vault-mtls-spiffe-go-app"
 authentication:
   ref: "refs/heads/main"          # optional
