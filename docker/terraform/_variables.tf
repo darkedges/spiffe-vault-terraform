@@ -85,3 +85,9 @@ variable "github_actions_audience" {
   type        = string
   default     = "https://vault.darkedges.au"
 }
+
+variable "github_token_audience" {
+  description = "Audience of the SPIFFE token a GitHub identity receives: the service that will verify it (the mTLS test application)."
+  type        = string
+  default     = "spiffe://darkedges.au/mtls-test-app"
+}

@@ -21,6 +21,12 @@ locals {
     k => "spiffe://${var.trust_domain}/application/${v.identity.environment}/${v.identity.business_unit}/${v.identity.name}"
   }
 
+  # A GitHub workload: spiffe://<trust domain>/github/<owner>/<repository>
+  github_spiffe_ids = {
+    for k, v in local.github_identities_map :
+    k => "spiffe://${var.trust_domain}/github/${v.identity.owner}/${v.identity.repo}"
+  }
+
   # The audience of the application identity token: the service that consumes it, as a SPIFFE ID of its own.
   gateway_audience = "spiffe://${var.trust_domain}/gateway"
   human_audience   = "spiffe://${var.trust_domain}/gateway"
@@ -66,7 +72,12 @@ resource "vault_pki_secret_backend_role" "spiffe_svid" {
 resource "vault_policy" "spiffe_svid_issue" {
   name   = "spiffe-svid-issue"
   policy = <<EOF2
+# issue: Vault makes the key. sign: the workload keeps its own key and sends a CSR (the SPIFFE norm).
 path "pki_intermediate/issue/spiffe-svid" {
+  capabilities = ["update"]
+}
+
+path "pki_intermediate/sign/spiffe-svid" {
   capabilities = ["update"]
 }
 EOF2

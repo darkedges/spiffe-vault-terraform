@@ -9,11 +9,6 @@ identity:
   environment: "production"
   business_unit: "engineering"
 
-authentication:
-  # The repository whose workflows may exchange their GitHub OIDC token for this identity.
-  github_repo: "darkedges/aigateway"
-  github_ref: "refs/heads/main"
-
 policies:
   identity_policies:
     - "application-identity-token-policies"

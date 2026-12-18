@@ -67,3 +67,24 @@ resource "vault_identity_entity_alias" "pki" {
 #   canonical_id   = vault_identity_entity.human[each.key].id
 #   name           = each.value.authentication.pki
 # }
+# A GitHub workload: a repository whose workflows may exchange their GitHub OIDC token for this identity.
+resource "vault_identity_entity" "github" {
+  for_each = local.github_identities_map
+  name     = "github-${each.key}"
+  policies = concat([for i in try(each.value.policies.identity_policies, []) : i], ["github-identity-token-policies", "spiffe-svid-issue"])
+  metadata = {
+    owner     = each.value.identity.owner
+    repo      = each.value.identity.repo
+    spiffe_id = local.github_spiffe_ids[each.key]
+  }
+
+  lifecycle {
+    precondition {
+      condition = alltrue([
+        for segment in [each.value.identity.owner, each.value.identity.repo] :
+        can(regex(local.spiffe_segment, segment)) && segment != "." && segment != ".."
+      ])
+      error_message = "A GitHub owner and repository may only use letters, digits, '.', '-' and '_', which is also what GitHub allows (SPIFFE-ID: Path)."
+    }
+  }
+}

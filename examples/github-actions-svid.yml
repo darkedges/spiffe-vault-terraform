@@ -1,6 +1,13 @@
-# Copy into the workflow of a repository named in an identity's authentication.github_repo.
-# The workflow holds no secret: GitHub's OIDC token is its credential, Vault checks it, and Vault answers with SPIFFE tokens.
-name: spiffe-token
+# Put in the repository named in identities/github_<name>.yaml (identity.owner/identity.repo).
+# No secret is stored in GitHub. The job:
+#   1. asks GitHub for its OIDC token (audience = github_actions_audience),
+#   2. signs in to Vault with it (Vault checks audience, repository and ref),
+#   3. makes a key on the runner and has Vault sign an X.509-SVID for it (the key never leaves the runner),
+#   4. gets a SPIFFE JWT, and
+#   5. calls an mTLS service that checks both.
+# Vault must be reachable from the runner: vault.internal.* is not reachable from GitHub-hosted runners, so use a
+# self-hosted runner on that network (set runs-on below), or publish Vault.
+name: spiffe-mtls-call
 on:
   workflow_dispatch:
 
@@ -9,12 +16,14 @@ permissions:
   contents: read
 
 jobs:
-  spiffe:
-    runs-on: ubuntu-latest
+  call:
+    runs-on: [self-hosted, internal]
     env:
-      VAULT_ADDR: https://vault.darkedges.au
-      VAULT_AUDIENCE: https://vault.darkedges.au # must equal github_actions_audience in Terraform
-      VAULT_ROLE: aigateway # the identity's key in identities/application_<name>.yaml (its name)
+      VAULT_ADDR: https://vault.internal.darkedges.com
+      VAULT_AUDIENCE: https://vault.darkedges.au # = github_actions_audience in Terraform
+      VAULT_ROLE: mtls-test # = identity.name of identities/github_<name>.yaml
+      SPIFFE_ID: spiffe://darkedges.au/github/${{ github.repository }}
+      TARGET_URL: https://vault-mtls-server.sandbox.svc.cluster.local:8443/ping
     steps:
       - name: Sign in to Vault with the workflow's GitHub token
         run: |
@@ -27,14 +36,27 @@ jobs:
           echo "::add-mask::$vault_token"
           echo "VAULT_TOKEN=$vault_token" >> "$GITHUB_ENV"
 
-      - name: Get the SPIFFE token
+      - name: Get an X.509-SVID (the key stays on the runner)
         run: |
           set -euo pipefail
-          spiffe_token=$(curl -sSf -H "X-Vault-Token: $VAULT_TOKEN" \
-            "$VAULT_ADDR/v1/identity/oidc/token/application_identity" | jq -r .data.token)
-          echo "::add-mask::$spiffe_token"
-          echo "SPIFFE_TOKEN=$spiffe_token" >> "$GITHUB_ENV"
-          # azp is the SPIFFE ID; print it so the run shows who the token names.
-          echo "$spiffe_token" | cut -d. -f2 | tr '_-' '/+' | base64 -d 2>/dev/null | jq -r .azp || true
+          umask 077; mkdir -p svid
+          openssl ecparam -name prime256v1 -genkey -noout -out svid/tls.key
+          openssl req -new -key svid/tls.key -subj "/" -addext "subjectAltName=URI:$SPIFFE_ID" -out svid/svid.csr
+          curl -sSf -H "X-Vault-Token: $VAULT_TOKEN" -X POST "$VAULT_ADDR/v1/pki_intermediate/sign/spiffe-svid" \
+            -d "$(jq -n --rawfile csr svid/svid.csr '{csr:$csr, ttl:"15m"}')" > svid/response.json
+          # leaf, then the intermediate: the server needs the chain to verify it. Trust anchor: the root.
+          { jq -r .data.certificate svid/response.json; jq -r '.data.ca_chain[]' svid/response.json; } > svid/tls.crt
+          curl -sSf "$VAULT_ADDR/v1/pki_root/ca/pem" > svid/ca.crt
 
-      # Use $SPIFFE_TOKEN as a bearer token to a service that trusts Vault's identity issuer, for example the AI Gateway.
+      - name: Get the SPIFFE JWT
+        run: |
+          set -euo pipefail
+          jwt=$(curl -sSf -H "X-Vault-Token: $VAULT_TOKEN" "$VAULT_ADDR/v1/identity/oidc/token/github_identity" | jq -r .data.token)
+          echo "::add-mask::$jwt"
+          echo "SPIFFE_JWT=$jwt" >> "$GITHUB_ENV"
+
+      - name: Call the mTLS service
+        run: |
+          set -euo pipefail
+          curl -sSf --cert svid/tls.crt --key svid/tls.key --cacert svid/ca.crt \
+            -H "Authorization: Bearer $SPIFFE_JWT" "$TARGET_URL"

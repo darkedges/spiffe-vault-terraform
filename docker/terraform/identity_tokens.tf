@@ -96,6 +96,40 @@ resource "vault_identity_oidc_provider" "default" {
   issuer_host   = "nginx:443"
   allowed_client_ids = [
     vault_identity_oidc_role.application_identity.client_id,
-    vault_identity_oidc_role.human_identity.client_id
+    vault_identity_oidc_role.human_identity.client_id,
+    vault_identity_oidc_role.github_identity.client_id
   ]
+}
+
+# The token a GitHub identity gets. Its audience is the service that verifies it.
+resource "vault_identity_oidc_role" "github_identity" {
+  name      = "github_identity"
+  key       = vault_identity_oidc_key.application_identity.name
+  client_id = var.github_token_audience
+  ttl       = 3600
+
+  template = <<EOT
+{
+  "azp": {{identity.entity.metadata.spiffe_id}},
+  "nbf": {{time.now}},
+  "github": {
+    "owner": {{identity.entity.metadata.owner}},
+    "repository": {{identity.entity.metadata.repo}}
+  }
+}
+EOT
+}
+
+resource "vault_identity_oidc_key_allowed_client_id" "github_identity" {
+  key_name          = vault_identity_oidc_key.application_identity.name
+  allowed_client_id = vault_identity_oidc_role.github_identity.client_id
+}
+
+resource "vault_policy" "github_identity_token" {
+  name   = "github-identity-token-policies"
+  policy = <<EOF2
+path "identity/oidc/token/github_identity" {
+  capabilities = ["read"]
+}
+EOF2
 }

@@ -1,26 +1,27 @@
-# GitHub Actions to SPIFFE: a workflow proves itself with its GitHub OIDC token, Vault checks the claims, and the workflow
-# gets a Vault token for the application entity it is bound to. That token can then ask for the entity's SPIFFE tokens:
-#   identity/oidc/token/application_identity   an OIDC token whose azp is the SPIFFE ID
-#   pki_intermediate/issue/spiffe-svid         an X.509-SVID whose only URI SAN is the SPIFFE ID
+# GitHub Actions to SPIFFE: a workflow proves itself with its GitHub OIDC token, Vault checks the claims, and the workflow gets a
+# Vault token for the GitHub identity it is bound to (identities/github_*.yaml). That token can then ask for the identity's SPIFFE tokens:
+#   identity/oidc/token/github_identity     an OIDC token whose azp is the SPIFFE ID
+#   pki_intermediate/sign/spiffe-svid       an X.509-SVID for a key the workflow generated, whose only URI SAN is the SPIFFE ID
 # No secret is stored in GitHub: the workflow's identity is the credential.
 #
-# An application identity opts in with  authentication.github_repo  (owner/name), and may narrow it with
-#   authentication.github_ref          default refs/heads/main
-#   authentication.github_environment  a GitHub deployment environment; when set it is required instead of the ref
+# identities/github_<name>.yaml:
+#   identity:        name, owner, repo           spiffe://<trust domain>/github/<owner>/<repo>
+#   authentication:  ref          default refs/heads/main
+#                    environment  a GitHub deployment environment; when set it is required instead of the ref
 
 locals {
-  github_apps = {
-    for k, v in local.app_with_github_repo :
+  github_bindings = {
+    for k, v in local.github_identities_map :
     k => {
-      repo        = v.authentication.github_repo
-      ref         = try(v.authentication.github_ref, "refs/heads/main")
-      environment = try(v.authentication.github_environment, "")
+      repo        = "${v.identity.owner}/${v.identity.repo}"
+      ref         = try(v.authentication.ref, "refs/heads/main")
+      environment = try(v.authentication.environment, "")
     }
   }
 }
 
 resource "vault_jwt_auth_backend" "github_actions" {
-  count              = length(local.github_apps) > 0 ? 1 : 0
+  count              = length(local.github_bindings) > 0 ? 1 : 0
   path               = "github-actions"
   description        = "GitHub Actions OIDC"
   oidc_discovery_url = var.github_actions_issuer
@@ -28,7 +29,7 @@ resource "vault_jwt_auth_backend" "github_actions" {
 }
 
 resource "vault_jwt_auth_backend_role" "github_actions" {
-  for_each  = local.github_apps
+  for_each  = local.github_bindings
   backend   = vault_jwt_auth_backend.github_actions[0].path
   role_name = each.key
   role_type = "jwt"
@@ -53,8 +54,8 @@ resource "vault_jwt_auth_backend_role" "github_actions" {
 }
 
 resource "vault_identity_entity_alias" "github_actions" {
-  for_each       = local.github_apps
+  for_each       = local.github_bindings
   name           = each.value.repo
   mount_accessor = vault_jwt_auth_backend.github_actions[0].accessor
-  canonical_id   = vault_identity_entity.application[each.key].id
+  canonical_id   = vault_identity_entity.github[each.key].id
 }
