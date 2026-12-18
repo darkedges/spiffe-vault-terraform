@@ -1,0 +1,18 @@
+# Keeps this configuration's state in S3, for the real Vault. The dev container keeps using local state: do not copy this file there.
+#
+#   cp backend_override.tf.example backend_override.tf      (fill in the two REPLACE_WITH_ values)
+#   terraform init -migrate-state
+#
+# An *_override.tf file replaces the default (local) backend. See docs/STATE_IN_S3.md for the steps, the IAM policy and the reasons.
+#
+# There is no `profile` here on purpose. Credentials come from the environment (AWS_PROFILE, SSO, or AWS_ACCESS_KEY_ID), and they
+# must NOT be fetched from the Vault this configuration manages: if that Vault is down, its state would be out of reach too.
+terraform {
+  backend "s3" {
+    bucket       = "REPLACE_WITH_STATE_BUCKET"
+    key          = "spiffe-vault-terraform/terraform.tfstate"
+    region       = "REPLACE_WITH_BUCKET_REGION"
+    encrypt      = true
+    use_lockfile = true # S3's own lock (Terraform 1.10 and later): no DynamoDB table
+  }
+}
