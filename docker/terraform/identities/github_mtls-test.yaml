@@ -5,7 +5,7 @@ metadata:
 
 identity:
   name: "mtls-test"
-  owner: "darkedges"
+  owner: "DarkEdgesAU"
   repo: "hashicorp-vault-mtls-spiffe-go-app"
 
 authentication:
