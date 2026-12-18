@@ -3,7 +3,7 @@ resource "vault_identity_oidc" "default" {
 }
 
 resource "vault_identity_oidc_key" "application_identity" {
-  name             = "dev.vault.macquarie.com"
+  name             = "application_identity"
   algorithm        = "RS256"
   rotation_period  = 86400
   verification_ttl = 86400
@@ -12,7 +12,7 @@ resource "vault_identity_oidc_key" "application_identity" {
 resource "vault_identity_oidc_role" "application_identity" {
   name      = "application_identity"
   key       = vault_identity_oidc_key.application_identity.name
-  client_id = "spiffe://vault.darkedges.au/gateway"
+  client_id = local.gateway_audience
   ttl       = 86400
 
   template = <<EOT
@@ -71,7 +71,7 @@ resource "vault_identity_oidc_role" "human_identity" {
     }
 }
 EOT
-  client_id = "spiffe://kgateway"
+  client_id = local.human_audience
   key       = vault_identity_oidc_key.human_identity.name
   ttl       = 8 * 60 * 60 // 8 hours for human identity token
 }

@@ -1,0 +1,40 @@
+# Copy into the workflow of a repository named in an identity's authentication.github_repo.
+# The workflow holds no secret: GitHub's OIDC token is its credential, Vault checks it, and Vault answers with SPIFFE tokens.
+name: spiffe-token
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write # lets the job ask GitHub for its OIDC token
+  contents: read
+
+jobs:
+  spiffe:
+    runs-on: ubuntu-latest
+    env:
+      VAULT_ADDR: https://vault.darkedges.au
+      VAULT_AUDIENCE: https://vault.darkedges.au # must equal github_actions_audience in Terraform
+      VAULT_ROLE: aigateway # the identity's key in identities/application_<name>.yaml (its name)
+    steps:
+      - name: Sign in to Vault with the workflow's GitHub token
+        run: |
+          set -euo pipefail
+          github_jwt=$(curl -sSf -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$VAULT_AUDIENCE" | jq -r .value)
+          echo "::add-mask::$github_jwt"
+          vault_token=$(curl -sSf -X POST "$VAULT_ADDR/v1/auth/github-actions/login" \
+            -d "$(jq -n --arg role "$VAULT_ROLE" --arg jwt "$github_jwt" '{role:$role, jwt:$jwt}')" | jq -r .auth.client_token)
+          echo "::add-mask::$vault_token"
+          echo "VAULT_TOKEN=$vault_token" >> "$GITHUB_ENV"
+
+      - name: Get the SPIFFE token
+        run: |
+          set -euo pipefail
+          spiffe_token=$(curl -sSf -H "X-Vault-Token: $VAULT_TOKEN" \
+            "$VAULT_ADDR/v1/identity/oidc/token/application_identity" | jq -r .data.token)
+          echo "::add-mask::$spiffe_token"
+          echo "SPIFFE_TOKEN=$spiffe_token" >> "$GITHUB_ENV"
+          # azp is the SPIFFE ID; print it so the run shows who the token names.
+          echo "$spiffe_token" | cut -d. -f2 | tr '_-' '/+' | base64 -d 2>/dev/null | jq -r .azp || true
+
+      # Use $SPIFFE_TOKEN as a bearer token to a service that trusts Vault's identity issuer, for example the AI Gateway.

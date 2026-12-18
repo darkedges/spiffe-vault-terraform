@@ -1,0 +1,20 @@
+metadata:
+  version: "1.0.0"
+  created_date: "2026-12-19"
+  description: "AI Gateway credential broker"
+
+identity:
+  name: "aigateway"
+  contact: "nirving@darkedges.com"
+  environment: "production"
+  business_unit: "engineering"
+
+authentication:
+  # The repository whose workflows may exchange their GitHub OIDC token for this identity.
+  github_repo: "darkedges/aigateway"
+  github_ref: "refs/heads/main"
+
+policies:
+  identity_policies:
+    - "application-identity-token-policies"
+    - "aigateway-broker"
