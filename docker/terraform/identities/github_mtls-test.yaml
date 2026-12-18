@@ -10,3 +10,11 @@ identity:
 
 authentication:
   ref: "refs/heads/main"
+
+# Lets this workflow ask Vault for a token for Artifactory (github_artifactory) and trade it for an access token scoped to one group.
+policies:
+  identity_policies:
+    - github-artifactory-token
+
+artifactory:
+  group: "readers"
