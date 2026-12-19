@@ -1,5 +1,7 @@
 resource "vault_identity_oidc" "default" {
-  issuer = var.vault_url
+  # The iss of every token and the issuer in the discovery document. Services that cannot reach Vault's internal name (JFrog Cloud) fetch
+  # the keys from this host, so it must be one they can reach: see oidc_issuer_url.
+  issuer = coalesce(var.oidc_issuer_url, var.vault_url)
 }
 
 resource "vault_identity_oidc_key" "application_identity" {

@@ -164,3 +164,9 @@ variable "artifactory_token_audience" {
   type        = string
   default     = "https://artifactory.internal.darkedges.com"
 }
+
+variable "oidc_issuer_url" {
+  description = "The issuer of Vault's identity tokens (their iss, and the issuer and jwks_uri in the discovery document). Null = vault_url. Set it to a name that external verifiers can reach when vault_url is private; the PKI certificate and CRL addresses keep using vault_url. Changing it changes iss on every token, so every verifier's expected issuer changes with it."
+  type        = string
+  default     = null
+}
