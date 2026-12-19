@@ -38,3 +38,13 @@ variable "identities_dir" {
   type        = string
   default     = "../identities"
 }
+
+variable "github_control" {
+  description = "Also trust GitHub's own tokens for one repository, with JFrog's built-in GitHub provider type, and no Vault in the path. A diagnostic: if this works and the Vault provider does not, the problem is in how JFrog reads Vault's issuer, not in the platform or the licence. Turn it off afterwards."
+  type = object({
+    organization = string # the GitHub organisation (mandatory for the GitHub provider type)
+    repository   = string # owner/name
+    group        = string # an existing Artifactory group, as in the identity files
+  })
+  default = null
+}
