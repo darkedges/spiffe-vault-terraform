@@ -35,7 +35,8 @@ Write-Host "OIDC Token: $OIDC_TOKEN"
 
 ### Token Payload Example
 
-The resulting OIDC token includes complete identity metadata:
+The resulting OIDC token includes complete identity metadata. The SPIFFE ID is in `azp`; `sub` is Vault's entity id (Vault does not allow a role
+template to set `sub`), so this is a SPIFFE-formatted OIDC token and not a strict JWT-SVID:
 
 ```json
 {
@@ -43,14 +44,14 @@ The resulting OIDC token includes complete identity metadata:
     "business_unit": "engineering",
     "environment": "production"
   },
-  "aud": "spiffe://vault.darkedges.au/gateway",
+  "aud": "spiffe://darkedges.au/gateway",
   "azp": "spiffe://vault/application/production/engineering/ChatBot",
   "exp": 1764848993,
   "groups": [
     "ChatBot group"
   ],
   "iat": 1764762593,
-  "iss": "https://vault.darkedges.au/v1/identity/oidc",
+  "iss": "https://vault-oidc.darkedges.com/v1/identity/oidc",
   "namespace": "root",
   "nbf": 1764762593,
   "sub": "ea0e0006-d4f5-cbde-3cb6-c013d4dba5f2"
