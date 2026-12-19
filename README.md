@@ -76,10 +76,14 @@ Full Credit to <https://github.com/ausmartway/vault-config-as-code> which did a 
 
 ### Application Identity Tokens
 
-- **Key**: `dev.vault.macquarie.com` (RS256, 24h rotation)
-- **Client ID**: `spiffe://vault.darkedges.au/gateway`
+- **Key**: `application_identity` (RS256, 24h rotation; it was `dev.vault.macquarie.com`)
+- **Client ID (the token's `aud`)**: `spiffe://<trust domain>/gateway`, for example `spiffe://darkedges.au/gateway` (it was `spiffe://vault.darkedges.au/gateway`)
 - **Claims**: azp (SPIFFE ID), groups, business_unit, environment
 - **TTL**: 24 hours
+
+**These are SPIFFE-formatted OIDC tokens, not strict JWT-SVIDs.** The SPIFFE ID is in `azp`; `sub` is Vault's entity id. Vault refuses a role
+template that sets `sub` (`top level key "sub" not allowed`), and its SPIFFE secrets engine, which mints JWT-SVIDs with `sub` as the SPIFFE ID, is
+Vault Enterprise only. Verifiers that read `azp` (Artifactory, the mTLS test server) are unaffected; a verifier that insists on `sub` is not served.
 
 ### Human Identity Tokens
 
@@ -707,7 +711,8 @@ Key variables in `docker/terraform/_variables.tf`:
 | --------------- | ---------------------------- | ----------------------------------- |
 | `vault_address` | `http://vault:8200`          | Vault server address (internal)     |
 | `vault_token`   | `myroot`                     | Root token (dev mode only)          |
-| `vault_url`     | `https://vault.darkedges.au` | Public Vault URL for OIDC issuer    |
+| `vault_url`     | `https://vault.darkedges.au` | Vault URL used for PKI certificate and CRL addresses |
+| `oidc_issuer_url` | (none: `vault_url`)        | The token issuer, as external verifiers fetch it: a public host that serves the discovery document and keys (see the Artifactory module's README, "Choose the issuer once") |
 | `environment`   | (required)                   | Environment name (dev/staging/prod) |
 
 ### PKI Configuration
