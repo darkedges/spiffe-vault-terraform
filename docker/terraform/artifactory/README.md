@@ -1,7 +1,8 @@
 # Artifactory trusts Vault's identity tokens
 
-Prepared for the JFrog trial, **not yet applied**. See the backlog issue for the licence requirement: OIDC integration needs Enterprise X or
-Enterprise+.
+**Proved live on the JFrog Cloud trial (darkedges.jfrog.io, 2026-12-19):** a GitHub Actions job gets a Vault identity token and trades it for a
+short-lived Artifactory access token scoped to one group, with no stored secret. See `examples/github-actions-artifactory.yml`. JFrog documents
+OIDC integration as an Enterprise X / Enterprise+ feature; the trial included it.
 
 What it creates in Artifactory: one OIDC provider (generic, issuer `<vault>/v1/identity/oidc`, audience `token_audience`) and, for every
 GitHub identity that has an `artifactory:` block in its yaml, an identity mapping that matches the token's `azp` to the identity's SPIFFE ID and
@@ -20,30 +21,36 @@ artifactory:
 
 ## Before you apply
 
-- Artifactory must reach `https://<vault>/v1/identity/oidc/.well-known/openid-configuration` and the keys over HTTPS, and trust the certificate.
-- `JFROG_ACCESS_TOKEN` (an admin token) in the environment; never in a file. Set `artifactory_url` in `artifactory.auto.tfvars` (git-ignored).
+- Artifactory must reach `https://<vault_url>/v1/identity/oidc/.well-known/openid-configuration` and the keys over HTTPS, and trust the certificate.
+  `vault_url` is the **public** issuer host, not the internal one (see "Choose the issuer once" below).
+- `JFROG_ACCESS_TOKEN` (an admin token) in the environment; never in a file. Set `artifactory_url` and `vault_url` in `artifactory.auto.tfvars` (git-ignored).
 - State in S3: copy `backend_override.tf.example` to `backend_override.tf` (git-ignored) and fill it in.
 - `terraform init` downloads the `jfrog/platform` provider.
 
-## What to check first on the trial
+## Choose the issuer once
 
-1. Does a mapping on `azp` match? (The docs do not say a non-standard claim is supported.) The unit to prove is the first exchange.
-2. Does the exchange need a JFrog credential? The two reference pages disagree.
-3. Is `provider_type` spelled `generic` or `Generic`? The REST page and the Terraform page differ in case for GitHub.
-4. What the audit log records for a token issued this way.
+JFrog Cloud fetches the issuer's discovery document the first time it is asked, and **remembers that issuer URL**. When the document was still
+naming an internal host, JFrog fetched it once, could not reach the key address inside, and never asked again for that URL: every exchange failed
+after 31 seconds with `Failed to get public key`, with no request reaching the issuer, through a provider recreation, a provider-type change and
+about seven hours. A new issuer URL worked at once.
 
-## The GitHub control (diagnostic)
+So publish the discovery document in its final form (issuer and `jwks_uri` on the public host, via `oidc_issuer_url` in the Vault module) before
+pointing an external verifier at it, and if the issuer has to change later, expect to need a new hostname. To see whether a verifier reached you at
+all, look at your ingress log for its requests to the two `.well-known` paths; a made-up unsigned token sent to
+`<jfrog>/access/api/v1/oidc/token` (that endpoint needs no credential) is a quick probe: a verifier that cannot get the key answers after a long
+wait, a working one answers `Invalid signature` immediately.
 
-If the exchange with Vault's token fails and the cause is unclear, `github_control` adds a second provider that trusts GitHub's own tokens for
-one repository, through JFrog's built-in GitHub provider type. Add to `artifactory.auto.tfvars`:
+## Using it from a workflow
 
-```hcl
-github_control = {
-  organization = "DarkEdgesAU"
-  repository   = "DarkEdgesAU/hashicorp-vault-mtls-spiffe-go-app"
-  group        = "readers"
-}
+`examples/github-actions-artifactory.yml` is the proved flow. The exchange request names the provider and its type:
+
+```json
+{ "grant_type": "urn:ietf:params:oauth:grant-type:token-exchange",
+  "subject_token_type": "urn:ietf:params:oauth:token-type:id_token",
+  "subject_token": "<the Vault identity token>",
+  "provider_name": "vault-spiffe",
+  "provider_type": "Generic OpenID Connect" }
 ```
 
-Then run the `artifactory-github-control` workflow in that repository. If it works, the platform and licence are fine and the problem is
-how JFrog reads Vault's issuer; if it fails the same way, it is the trial or the platform. Remove the variable afterwards.
+The access token it returns is used as a bearer token against Artifactory (`/artifactory/api/repositories`, `/artifactory/<repo>/<path>` and so on),
+limited to the group in the identity's `artifactory:` block.
