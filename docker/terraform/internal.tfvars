@@ -22,6 +22,7 @@ skip_config_files = [
 # delete it and the server could not renew its certificate.
 create_mtls_server_kubernetes_role = true
 
-# JFrog Cloud cannot reach vault.internal.*, and it fetches the signing keys from the issuer named in the token. vault.darkedges.com serves only
-# the discovery document and keys (cloudflare-ssl, vault_public.tf). Verifiers must expect this issuer: the mTLS test server's JWT_ISSUER.
-oidc_issuer_url = "https://vault.darkedges.com"
+# JFrog Cloud cannot reach vault.internal.*, and it fetches the signing keys from the issuer named in the token. vault-oidc.darkedges.com serves
+# only the discovery document and keys (cloudflare-ssl, vault_public.tf). Verifiers must expect this issuer: the mTLS test server's JWT_ISSUER.
+# It was vault.darkedges.com; JFrog Cloud never fetched from that name after one early look at the old internal issuer, so a fresh URL is used.
+oidc_issuer_url = "https://vault-oidc.darkedges.com"
