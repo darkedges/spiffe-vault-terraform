@@ -1,13 +1,14 @@
-# NOT YET RUN against a real Artifactory. Fields of the exchange call are from JFrog's REST reference; check them on the first run.
+# PROVED LIVE against the JFrog Cloud trial (darkedges.jfrog.io) on 2026-12-19, from DarkEdgesAU/hashicorp-vault-mtls-spiffe-go-app.
 #
 # A workflow trades its SPIFFE identity for a short-lived Artifactory access token. No Artifactory password or key is stored in GitHub:
 #   1. GitHub gives the job an OIDC token; Vault checks it and gives a Vault token for the workflow's GitHub identity (as in github-actions-svid.yml).
 #   2. Vault gives an identity token whose azp is the SPIFFE ID and whose audience is Artifactory's provider (github_artifactory).
-#   3. Artifactory validates that token against Vault's published keys, matches azp to an identity mapping, and returns an access token
-#      scoped to that mapping's group. A token for any other identity, or no mapping, is refused (403).
+#   3. Artifactory fetches Vault's published keys, checks the signature, matches azp to an identity mapping, and returns an access token
+#      scoped to that mapping's group. A token for any other identity, or no mapping, or a bad signature, is refused.
 #
-# Needs: the identity's yaml has `policies.identity_policies: [github-artifactory-token]` and an `artifactory:` block (see
-# docker/terraform/artifactory), Artifactory reaches Vault's issuer, and the runner reaches both.
+# Needs: the identity's yaml has `policies.identity_policies: [github-artifactory-token]` and an `artifactory:` block, the artifactory module
+# applied (docker/terraform/artifactory), and the issuer published on a public host BEFORE JFrog first sees it: JFrog remembers an issuer URL
+# (see that module's README, "Choose the issuer once").
 name: artifactory-with-spiffe
 on:
   workflow_dispatch:
@@ -24,7 +25,7 @@ jobs:
       VAULT_AUDIENCE: https://vault.internal.darkedges.com # = github_actions_audience in Terraform
       VAULT_ROLE: mtls-test # the identity's name in identities/github_<name>.yaml
       VAULT_CACERT: ca/darkedges-idam-root.pem # public root of the PKI that serves Vault's address
-      JFROG_URL: https://artifactory.internal.darkedges.com
+      JFROG_URL: https://darkedges.jfrog.io
       JFROG_PROVIDER: vault-spiffe # platform_oidc_configuration name
     steps:
       - uses: actions/checkout@v7
@@ -51,12 +52,20 @@ jobs:
       - name: Trade it for an Artifactory access token
         run: |
           set -euo pipefail
+          # The claims (not the signature) of the token being traded: iss, aud and azp are what JFrog matches. They are not secret.
+          echo "token claims: $(echo "$SPIFFE_JWT" | cut -d. -f2 | tr '_-' '/+' | { base64 -d 2>/dev/null || true; } | jq -c '{iss,aud,azp}')"
           # Add --cacert here if the runner does not trust Artifactory's certificate.
-          jfrog_token=$(curl -sSf -X POST "$JFROG_URL/access/api/v1/oidc/token" -H "Content-Type: application/json" \
+          code=$(curl -sS -o jfrog.json -w '%{http_code}' -X POST "$JFROG_URL/access/api/v1/oidc/token" -H "Content-Type: application/json" \
             -d "$(jq -n --arg t "$SPIFFE_JWT" --arg p "$JFROG_PROVIDER" '{
                   grant_type:"urn:ietf:params:oauth:grant-type:token-exchange",
                   subject_token_type:"urn:ietf:params:oauth:token-type:id_token",
-                  subject_token:$t, provider_name:$p}')" | jq -r .access_token)
+                  subject_token:$t, provider_name:$p, provider_type:"Generic OpenID Connect"}')")
+          if [ "$code" != "200" ]; then
+            echo "JFrog answered HTTP $code: $(cat jfrog.json)" # an error body holds no token
+            exit 1
+          fi
+          jfrog_token=$(jq -r .access_token jfrog.json)
+          rm jfrog.json
           echo "::add-mask::$jfrog_token"
           echo "JFROG_TOKEN=$jfrog_token" >> "$GITHUB_ENV"
 
@@ -65,3 +74,7 @@ jobs:
           set -euo pipefail
           curl -sSf -H "Authorization: Bearer $JFROG_TOKEN" "$JFROG_URL/artifactory/api/system/ping"; echo
           curl -sSf -H "Authorization: Bearer $JFROG_TOKEN" "$JFROG_URL/artifactory/api/repositories" | jq -r '.[].key'
+          # The same bearer token works for artifacts, within the mapping's group. Not run here; adapt the repository and path:
+          #   curl -sSf -H "Authorization: Bearer $JFROG_TOKEN" -o app.tgz "$JFROG_URL/artifactory/<repository>/<path>/app.tgz"
+          # and, if the group may deploy:
+          #   curl -sSf -H "Authorization: Bearer $JFROG_TOKEN" -T app.tgz "$JFROG_URL/artifactory/<repository>/<path>/app.tgz"
