@@ -38,6 +38,9 @@ resource "platform_oidc_identity_mapping" "workload" {
   provider_name = platform_oidc_configuration.vault.name
   priority      = try(each.value.artifactory.priority, 100)
 
+  # The group must exist before a mapping hands it out (it may be one this module makes, see access.tf).
+  depends_on = [platform_group.repository_reader]
+
   # Vault puts the SPIFFE ID in azp (it reserves sub). Every claim listed here must match.
   claims_json = jsonencode({
     azp = local.spiffe_ids[each.key]

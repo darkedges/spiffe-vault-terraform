@@ -1,0 +1,21 @@
+metadata:
+  version: "1.0.0"
+  created_date: "2026-12-19"
+  description: "Workflows of the second Artifactory isolation demo workload"
+
+identity:
+  name: "artifactory-tf"
+  owner: "DarkEdgesAU"
+  repo: "artifactory-demo-terraform"
+
+authentication:
+  ref: "refs/heads/main"
+
+# Lets this workflow ask Vault for a token for Artifactory (github_artifactory) and trade it for an access token scoped to one group.
+policies:
+  identity_policies:
+    - github-artifactory-token
+
+# Workload two of the Artifactory isolation demo: it may read tf-trial only (group tf-readers, see repository_access in the artifactory module).
+artifactory:
+  group: "tf-readers"

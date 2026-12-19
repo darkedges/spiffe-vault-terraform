@@ -16,5 +16,6 @@ policies:
   identity_policies:
     - github-artifactory-token
 
+# Workload one of the Artifactory isolation demo: it may read docker-trial only (group docker-readers, see repository_access in the artifactory module).
 artifactory:
-  group: "readers"
+  group: "docker-readers"

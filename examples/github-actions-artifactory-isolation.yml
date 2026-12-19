@@ -1,0 +1,134 @@
+# Two workloads, two repositories, no crossing over. Run this same workflow in each workload's repository, with the five env values at the top
+# changed to that workload's side. Each run:
+#   1. signs in to Vault with the workflow's GitHub token and gets the SPIFFE token for ITS identity, and prints it decoded;
+#   2. trades it at Artifactory for an access token scoped to ITS group, and prints that decoded;
+#   3. reads its own repository (must be allowed) and the other workload's repository (must be refused), printing the token used for each request;
+#   4. tries to sign in to Vault as the OTHER workload's identity with its own GitHub token (must be refused);
+#   5. fails the job if any of that is not as expected, so a green run means the isolation held.
+#
+# Needs spiffe-vault-terraform's artifactory module applied with repository_access = { "docker-readers" = "docker-trial", "tf-readers" = "tf-trial" }
+# and one identity per repository, each with its own artifactory.group (identities/github_*.yaml).
+#
+# About the token: Vault puts the SPIFFE ID in `azp` and keeps `sub` for the entity, so this is a SPIFFE-formatted OIDC token and not a strict
+# JWT-SVID (whose `sub` is the SPIFFE ID). The run prints both claims so the difference is visible, rather than asserting it away.
+name: artifactory-isolation
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  isolation:
+    runs-on: darkedgesau-runners
+    env:
+      # --- this workload (change these five per repository) ---
+      VAULT_ROLE: mtls-test # this repository's identity (identities/github_<name>.yaml)
+      OTHER_ROLE: artifactory-tf # the other workload's identity
+      OWN_REPO: docker-trial # the Artifactory repository this identity may read
+      OTHER_REPO: tf-trial # the one it must not
+      OWN_GROUP: docker-readers # for the printout; the mapping decides the real scope
+      # --- shared ---
+      TRUST_DOMAIN: darkedges.au
+      VAULT_ADDR: https://vault.internal.darkedges.com
+      VAULT_AUDIENCE: https://vault.internal.darkedges.com # = github_actions_audience in Terraform
+      VAULT_CACERT: ca/darkedges-idam-root.pem
+      JFROG_URL: https://darkedges.jfrog.io
+      JFROG_PROVIDER: vault-spiffe
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Helpers
+        run: |
+          cat > "$RUNNER_TEMP/jwt.sh" <<'EOF'
+          # jwt_part <token> <1|2>: the decoded header (1) or payload (2). The signature is never printed.
+          jwt_part() { local p; p=$(printf '%s' "$1" | cut -d. -f"$2" | tr '_-' '/+'); while [ $(( ${#p} % 4 )) -ne 0 ]; do p="$p="; done; printf '%s' "$p" | base64 -d 2>/dev/null; }
+          EOF
+
+      - name: Sign in to Vault with the workflow's GitHub token
+        run: |
+          set -euo pipefail
+          github_jwt=$(curl -sSf -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$VAULT_AUDIENCE" | jq -r .value)
+          echo "::add-mask::$github_jwt"
+          echo "GITHUB_JWT=$github_jwt" >> "$GITHUB_ENV"
+          vault_token=$(curl -sSf --cacert "$VAULT_CACERT" -X POST "$VAULT_ADDR/v1/auth/github-actions/login" \
+            -d "$(jq -n --arg role "$VAULT_ROLE" --arg jwt "$github_jwt" '{role:$role, jwt:$jwt}')" | jq -r .auth.client_token)
+          echo "::add-mask::$vault_token"
+          echo "VAULT_TOKEN=$vault_token" >> "$GITHUB_ENV"
+          echo "Signed in to Vault as the identity '$VAULT_ROLE' (repository $GITHUB_REPOSITORY)."
+
+      - name: The SPIFFE token (what Artifactory is shown)
+        run: |
+          set -euo pipefail
+          . "$RUNNER_TEMP/jwt.sh"
+          jwt=$(curl -sSf --cacert "$VAULT_CACERT" -H "X-Vault-Token: $VAULT_TOKEN" \
+            "$VAULT_ADDR/v1/identity/oidc/token/github_artifactory" | jq -r .data.token)
+          echo "::add-mask::$jwt"
+          echo "SPIFFE_JWT=$jwt" >> "$GITHUB_ENV"
+          echo "header : $(jwt_part "$jwt" 1 | jq -c .)"
+          echo "payload: $(jwt_part "$jwt" 2 | jq -c .)"
+          azp=$(jwt_part "$jwt" 2 | jq -r .azp)
+          sub=$(jwt_part "$jwt" 2 | jq -r .sub)
+          want="spiffe://$TRUST_DOMAIN/github/$GITHUB_REPOSITORY"
+          echo "azp    : $azp"
+          echo "expect : $want"
+          [ "$azp" = "$want" ] || { echo "::error::azp is not this repository's SPIFFE ID"; exit 1; }
+          echo "OK: azp is a well-formed SPIFFE ID of this workload (scheme spiffe://, trust domain $TRUST_DOMAIN, path /github/<owner>/<repo>)."
+          if [ "$sub" = "$azp" ]; then echo "sub equals the SPIFFE ID: a strict JWT-SVID."
+          else echo "note: sub is Vault's entity id ($sub); the SPIFFE ID is in azp, so this is a SPIFFE-formatted OIDC token, not a strict JWT-SVID."; fi
+
+      - name: Trade it for an Artifactory access token
+        run: |
+          set -euo pipefail
+          . "$RUNNER_TEMP/jwt.sh"
+          echo "presenting the SPIFFE token above: azp=$(jwt_part "$SPIFFE_JWT" 2 | jq -r .azp)"
+          code=$(curl -sS -o jfrog.json -w '%{http_code}' -X POST "$JFROG_URL/access/api/v1/oidc/token" -H "Content-Type: application/json" \
+            -d "$(jq -n --arg t "$SPIFFE_JWT" --arg p "$JFROG_PROVIDER" '{
+                  grant_type:"urn:ietf:params:oauth:grant-type:token-exchange",
+                  subject_token_type:"urn:ietf:params:oauth:token-type:id_token",
+                  subject_token:$t, provider_name:$p, provider_type:"Generic OpenID Connect"}')")
+          if [ "$code" != "200" ]; then echo "::error::JFrog answered HTTP $code: $(cat jfrog.json)"; exit 1; fi
+          jfrog_token=$(jq -r .access_token jfrog.json); rm jfrog.json
+          echo "::add-mask::$jfrog_token"
+          echo "JFROG_TOKEN=$jfrog_token" >> "$GITHUB_ENV"
+          echo "Artifactory access token claims: $(jwt_part "$jfrog_token" 2 | jq -c '{iss,sub,scp,aud,iat,exp}' 2>/dev/null || echo '(not a readable JWT)')"
+          echo "expected scope: applied-permissions/groups:\"$OWN_GROUP\""
+
+      - name: Read the two repositories, and try the other workload's identity
+        run: |
+          set -uo pipefail
+          . "$RUNNER_TEMP/jwt.sh"
+          failed=0
+          azp=$(jwt_part "$SPIFFE_JWT" 2 | jq -r .azp)
+          scp=$(jwt_part "$JFROG_TOKEN" 2 | jq -r '.scp // .scope // "?"' 2>/dev/null)
+
+          request() { # <repository> <expected http code> <label>
+            local code
+            echo
+            echo "REQUEST  GET $JFROG_URL/artifactory/api/storage/$1   ($3)"
+            echo "TOKEN    SPIFFE azp=$azp -> Artifactory scp=$scp"
+            code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $JFROG_TOKEN" "$JFROG_URL/artifactory/api/storage/$1")
+            if [ "$code" = "$2" ]; then echo "RESPONSE HTTP $code (expected $2): as it should be"; else echo "RESPONSE HTTP $code (expected $2): WRONG"; failed=1; fi
+            echo "| $3 | $1 | $2 | $code |" >> "$GITHUB_STEP_SUMMARY"
+          }
+          { echo "### Isolation check for $VAULT_ROLE"; echo "| request | repository | expected | got |"; echo "|---|---|---|---|"; } >> "$GITHUB_STEP_SUMMARY"
+          request "$OWN_REPO" 200 "own repository"
+          request "$OTHER_REPO" 403 "the other workload's repository"
+
+          echo
+          echo "Repositories this token can see: $(curl -sS -H "Authorization: Bearer $JFROG_TOKEN" "$JFROG_URL/artifactory/api/repositories" | jq -r '[.[].key] | join(", ")')"
+
+          echo
+          echo "REQUEST  Vault login as the OTHER identity '$OTHER_ROLE' with this repository's GitHub token"
+          code=$(curl -sS --cacert "$VAULT_CACERT" -o vault.json -w '%{http_code}' -X POST "$VAULT_ADDR/v1/auth/github-actions/login" \
+            -d "$(jq -n --arg role "$OTHER_ROLE" --arg jwt "$GITHUB_JWT" '{role:$role, jwt:$jwt}')")
+          if [ "$code" = "200" ]; then echo "RESPONSE HTTP 200: WRONG, Vault let this repository become the other identity"; failed=1
+          else echo "RESPONSE HTTP $code: refused ($(jq -r '.errors[0] // "no detail"' vault.json)) as it should be"; fi
+          echo "| log in as $OTHER_ROLE | vault | refused | HTTP $code |" >> "$GITHUB_STEP_SUMMARY"
+          rm -f vault.json
+
+          echo
+          if [ "$failed" -eq 0 ]; then echo "ISOLATION HELD: own repository readable, the other refused, the other identity unreachable."
+          else echo "::error::ISOLATION DID NOT HOLD"; exit 1; fi
