@@ -31,3 +31,19 @@ artifactory:
 2. Does the exchange need a JFrog credential? The two reference pages disagree.
 3. Is `provider_type` spelled `generic` or `Generic`? The REST page and the Terraform page differ in case for GitHub.
 4. What the audit log records for a token issued this way.
+
+## The GitHub control (diagnostic)
+
+If the exchange with Vault's token fails and the cause is unclear, `github_control` adds a second provider that trusts GitHub's own tokens for
+one repository, through JFrog's built-in GitHub provider type. Add to `artifactory.auto.tfvars`:
+
+```hcl
+github_control = {
+  organization = "DarkEdgesAU"
+  repository   = "DarkEdgesAU/hashicorp-vault-mtls-spiffe-go-app"
+  group        = "readers"
+}
+```
+
+Then run the `artifactory-github-control` workflow in that repository. If it works, the platform and licence are fine and the problem is
+how JFrog reads Vault's issuer; if it fails the same way, it is the trial or the platform. Remove the variable afterwards.
