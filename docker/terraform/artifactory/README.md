@@ -40,6 +40,29 @@ all, look at your ingress log for its requests to the two `.well-known` paths; a
 `<jfrog>/access/api/v1/oidc/token` (that endpoint needs no credential) is a quick probe: a verifier that cannot get the key answers after a long
 wait, a working one answers `Invalid signature` immediately.
 
+## Two workloads, two repositories (the isolation demo)
+
+An identity's `artifactory.group` decides what its access token can reach. To show that one workload cannot use its identity on another's
+repository, `repository_access` makes one group per repository, each with `READ` on that repository only:
+
+```hcl
+# artifactory.auto.tfvars
+repository_access = {
+  "docker-readers" = "docker-trial"
+  "tf-readers"     = "tf-trial"
+}
+```
+
+and each identity points at its own group: `identities/github_mtls-test.yaml` (`docker-readers`) and
+`identities/github_artifactory-demo-terraform.yaml` (`tf-readers`). The repositories must already exist (this provider cannot create them).
+
+`examples/github-actions-artifactory-isolation.yml` is run in each repository. It prints the decoded SPIFFE token and the decoded Artifactory
+token, reads its own repository (expects `200`) and the other one (expects `403`), tries to sign in to Vault as the other workload's identity
+(expects a refusal), and fails the job if any of it differs, so a green run means the isolation held. The token it prints has the SPIFFE ID in
+`azp` and Vault's entity id in `sub`: a SPIFFE-formatted OIDC token, not a strict JWT-SVID (whose `sub` is the SPIFFE ID); the run shows both.
+
+The `readers` group that was made by hand keeps its access to both repositories but no identity maps to it any more.
+
 ## Using it from a workflow
 
 `examples/github-actions-artifactory.yml` is the proved flow. The exchange request names the provider and its type:

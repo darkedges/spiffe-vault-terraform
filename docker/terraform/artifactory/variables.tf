@@ -38,3 +38,13 @@ variable "identities_dir" {
   type        = string
   default     = "../identities"
 }
+
+variable "repository_access" {
+  description = <<-EOT
+    Groups that can read exactly one existing repository each: group name => repository key. For every entry the module creates the group and a
+    permission giving it READ on that repository and nothing else. An identity's `artifactory.group` then points at such a group, so two workloads
+    can each reach one repository and not the other. Empty = no groups or permissions are managed here (use groups that already exist).
+  EOT
+  type        = map(string)
+  default     = {}
+}
